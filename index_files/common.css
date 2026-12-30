@@ -1,0 +1,2 @@
+.input_vacio { border: 1px solid red }
+.loader_proceso { display: none; background: #000;position: fixed;height: 100%;width: 100%;top: 0;left: 0;z-index: 10000;opacity: 0.5}

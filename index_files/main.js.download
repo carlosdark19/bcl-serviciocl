@@ -1,0 +1,400 @@
+/*  ---------------------------------------------------
+Template Name: Ashion
+Description: Ashion ecommerce template
+Author: Colorib
+Author URI: https://colorlib.com/
+Version: 1.0
+Created: Colorib
+---------------------------------------------------------  */
+
+'use strict';
+
+(function ($) {
+
+	/*------------------
+		Inventario por sedes
+	--------------------*/
+	function cargarInventarioSedes() {
+		let contenedores = jQuery('.inventario-sedes-container');
+		if (contenedores.length === 0) return;
+
+		if (!window._codigosCargados) {
+			window._codigosCargados = [];
+		}
+
+		let codigosNuevos = [];
+		let contenedoresParaCargar = [];
+
+		contenedores.each(function () {
+			let container = jQuery(this);
+			let codigo = container.data('codigo-producto');
+
+			if (container.find('.btn-ver-stock-sedes').length > 0 || container.find('.text-danger').length > 0) {
+				return;
+			}
+
+			if (codigo && !window._codigosCargados.includes(codigo)) {
+				if (!codigosNuevos.includes(codigo)) {
+					codigosNuevos.push(codigo);
+				}
+				contenedoresParaCargar.push(container);
+			}
+		});
+
+		if (codigosNuevos.length === 0) return;
+
+		if (jQuery('#modalStockSedes').length === 0) {
+			jQuery('body').append(
+				'<div class="modal fade" id="modalStockSedes" tabindex="-1" aria-labelledby="modalStockSedesLabel" aria-hidden="true">' +
+				'  <div class="modal-dialog modal-dialog-centered">' +
+				'    <div class="modal-content" style="border-radius: 10px; border: none; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">' +
+				'      <div class="modal-header border-0 bg-dark text-white p-3">' +
+				'        <h6 class="modal-title fw-bold" id="modalStockSedesLabel"><i class="fa fa-building me-2"></i>Disponibilidad por Sedes</h6>' +
+				'        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>' +
+				'      </div>' +
+				'      <div class="modal-body p-0">' +
+				'        <div id="modalStockSedesContent"></div>' +
+				'      </div>' +
+				'    </div>' +
+				'  </div>' +
+				'</div>'
+			);
+		}
+
+		// Marcamos como "cargando" solo los nuevos
+		jQuery(contenedoresParaCargar).each(function () {
+			jQuery(this).html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i></small>');
+		});
+
+		axios.post(URL_GLOBAL + 'request/proxy/listar-inventario-sedes', {
+			codigo: codigosNuevos
+		}).then(function (resp) {
+			if (resp.data.error === 0 && resp.data.data) {
+				let inventarios = resp.data.data;
+
+				// Inicializar objeto global si no existe
+				if (!window._inventariosSedes) {
+					window._inventariosSedes = {};
+				}
+
+				// Combinar nuevos inventarios con los existentes
+				Object.assign(window._inventariosSedes, inventarios);
+
+				// Registrar códigos como cargados
+				codigosNuevos.forEach(c => {
+					if (!window._codigosCargados.includes(c)) {
+						window._codigosCargados.push(c);
+					}
+				});
+
+				jQuery(contenedoresParaCargar).each(function () {
+					let container = jQuery(this);
+					let codigo = container.data('codigo-producto');
+					let infoStock = inventarios[codigo];
+
+					if (infoStock && Object.keys(infoStock).length > 0) {
+						let totalStock = 0;
+
+						for (let sede in infoStock) {
+							totalStock += parseInt(infoStock[sede].inventario);
+						}
+
+						let html = '<button class="btn btn-sm btn-outline-primary py-1 px-3 rounded-pill btn-ver-stock-sedes" ' +
+							'type="button" data-codigo="' + codigo + '" style="font-size: 12px;">' +
+							'<i class="fa fa-map-marker-alt"></i> Stock Sedes (' + totalStock + ')' +
+							'</button>';
+
+						container.html(html);
+					} else {
+						container.html(
+							'<small class="text-danger" style="font-size: 11px;">' +
+							'<i class="fa fa-times-circle"></i>Stock sedes no disponible' +
+							'</small>'
+						);
+					}
+				});
+			} else {
+				jQuery(contenedoresParaCargar).html('<small class="text-danger" style="font-size: 10px;">Error stock</small>');
+			}
+		}).catch(function () {
+			jQuery(contenedoresParaCargar).html('<small class="text-danger" style="font-size: 10px;">Error conexión</small>');
+		});
+	}
+
+	// Manejar el clic en el botón de ver stock
+	jQuery(document).on('click', '.btn-ver-stock-sedes', function () {
+		let codigo = jQuery(this).data('codigo');
+		let infoStock = (window._inventariosSedes && window._inventariosSedes[codigo]) ? window._inventariosSedes[codigo] : null;
+
+		if (infoStock) {
+			let listHtml = `
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered table-striped mb-0" style="font-size: 13px; vertical-align: middle;">
+						<thead class="bg-light">
+							<tr>
+								<th class="px-3 py-2 text-center" style="width: 80px;">Cod.</th>
+								<th class="px-3 py-2">Sede</th>
+								<th class="px-3 py-2 text-center" style="width: 80px;">Inventario</th>
+							</tr>
+						</thead>
+						<tbody>
+            `;
+			for (let sede in infoStock) {
+				let item = infoStock[sede];
+				listHtml += `
+					<tr>
+						<td class="text-center text-muted fw-bold px-3 py-2">${item.codigo_bodega}</td>
+						<td class="px-3 py-2">
+							<div class="fw-semibold text-dark">${sede}</div>
+						</td>
+						<td class="text-center px-3 py-2">
+							<span class="badge ${parseInt(item.inventario) > 0 ? 'bg-success' : 'bg-danger'}" style="min-width: 40px; font-size: 12px;">
+								${item.inventario}
+							</span>
+						</td>
+					</tr>
+                `;
+			}
+
+			listHtml += `
+						</tbody>
+					</table>
+				</div>
+            `;
+
+			jQuery('#modalStockSedesContent').html(listHtml);
+			let modal = new bootstrap.Modal(document.getElementById('modalStockSedes'));
+			modal.show();
+		}
+	});
+
+	// Ejecutar al cargar el documento
+	jQuery(document).ready(function () {
+		setTimeout(cargarInventarioSedes, 1500);
+	});
+
+	// Exponer la función globalmente para que pueda ser llamada tras cargas AJAX
+	window.cargarInventarioSedes = cargarInventarioSedes;
+
+	/*------------------
+		Preloader
+	--------------------*/
+	$(window).on('load', function () {
+		$(".loader").fadeOut();
+		$("#preloder").delay(200).fadeOut("slow");
+
+		/*------------------
+			Product filter
+		--------------------*/
+		$('.filter__controls li').on('click', function () {
+			$('.filter__controls li').removeClass('active');
+			$(this).addClass('active');
+		});
+		if ($('.property__gallery').length > 0) {
+			var containerEl = document.querySelector('.property__gallery');
+			var mixer = mixitup(containerEl);
+		}
+	});
+
+	/*------------------
+		Background Set
+	--------------------*/
+	$('.set-bg').each(function () {
+		var bg = $(this).data('setbg');
+		$(this).css('background-image', 'url(' + bg + ')');
+	});
+
+	//Search Switch
+	$('.search-switch').on('click', function () {
+		$('.search-model').fadeIn(400);
+	});
+
+	$('.search-close-switch').on('click', function () {
+		$('.search-model').fadeOut(400, function () {
+			$('#search-input').val('');
+		});
+	});
+
+	//Canvas Menu
+	$(".canvas__open").on('click', function () {
+		$(".offcanvas-menu-wrapper").addClass("active");
+		$(".offcanvas-menu-overlay").addClass("active");
+	});
+
+	$(".offcanvas-menu-overlay, .offcanvas__close").on('click', function () {
+		$(".offcanvas-menu-wrapper").removeClass("active");
+		$(".offcanvas-menu-overlay").removeClass("active");
+	});
+
+	/*------------------
+		Navigation
+	--------------------*/
+	$(".header__menu").slicknav({
+		prependTo: '#mobile-menu-wrap',
+		allowParentLinks: true
+	});
+
+	/*------------------
+		Accordin Active
+	--------------------*/
+	$('.collapse').on('shown.bs.collapse', function () {
+		$(this).prev().addClass('active');
+	});
+
+	$('.collapse').on('hidden.bs.collapse', function () {
+		$(this).prev().removeClass('active');
+	});
+
+	/*--------------------------
+		Banner Slider
+	----------------------------*/
+	$(".banner__slider").owlCarousel({
+		loop: true,
+		margin: 0,
+		items: 1,
+		dots: true,
+		smartSpeed: 1200,
+		autoHeight: false,
+		autoplay: true
+	});
+
+	/*--------------------------
+		Product Details Slider
+	----------------------------*/
+	$(".product__details__pic__slider").owlCarousel({
+		loop: false,
+		margin: 0,
+		items: 1,
+		dots: false,
+		nav: true,
+		navText: ["<i class='arrow_carrot-left'></i>", "<i class='arrow_carrot-right'></i>"],
+		smartSpeed: 1200,
+		autoHeight: false,
+		autoplay: false,
+		mouseDrag: false,
+		startPosition: 'URLHash'
+	}).on('changed.owl.carousel', function (event) {
+		var indexNum = event.item.index + 1;
+		product_thumbs(indexNum);
+	});
+
+	function product_thumbs(num) {
+		var thumbs = document.querySelectorAll('.product__thumb a');
+		thumbs.forEach(function (e) {
+			e.classList.remove("active");
+			if (e.hash.split("-")[1] == num) {
+				e.classList.add("active");
+			}
+		})
+	}
+
+
+	/*------------------
+		Magnific
+	--------------------*/
+	$('.image-popup').magnificPopup({
+		type: 'image'
+	});
+
+
+	$(".nice-scroll").niceScroll({
+		cursorborder: "",
+		cursorcolor: "#dddddd",
+		boxzoom: false,
+		cursorwidth: 5,
+		background: 'rgba(0, 0, 0, 0.2)',
+		cursorborderradius: 50,
+		horizrailenabled: false
+	});
+
+	/*------------------
+		CountDown
+	--------------------*/
+	// For demo preview start
+	var today = new Date();
+	var dd = String(today.getDate()).padStart(2, '0');
+	var mm = String(today.getMonth() + 1).padStart(2, '0'); //January is 0!
+	var yyyy = today.getFullYear();
+
+	if (mm == 12) {
+		mm = '01';
+		yyyy = yyyy + 1;
+	} else {
+		mm = parseInt(mm) + 1;
+		mm = String(mm).padStart(2, '0');
+	}
+	var timerdate = mm + '/' + dd + '/' + yyyy;
+	// For demo preview end
+
+
+	// Uncomment below and use your date //
+
+	/* var timerdate = "2020/12/30" */
+
+	$("#countdown-time").countdown(timerdate, function (event) {
+		$(this).html(event.strftime("<div class='countdown__item'><span>%D</span> <p>Day</p> </div>" + "<div class='countdown__item'><span>%H</span> <p>Hour</p> </div>" + "<div class='countdown__item'><span>%M</span> <p>Min</p> </div>" + "<div class='countdown__item'><span>%S</span> <p>Sec</p> </div>"));
+	});
+
+	/*-------------------
+		Range Slider
+	--------------------- */
+	var rangeSlider = $(".price-range"),
+		minamount = $("#minamount"),
+		maxamount = $("#maxamount"),
+		minPrice = rangeSlider.data('min'),
+		maxPrice = rangeSlider.data('max');
+	rangeSlider.slider({
+		range: true,
+		min: minPrice,
+		max: maxPrice,
+		values: [minPrice, maxPrice],
+		slide: function (event, ui) {
+			minamount.val('$' + ui.values[0]);
+			maxamount.val('$' + ui.values[1]);
+		}
+	});
+	minamount.val('$' + rangeSlider.slider("values", 0));
+	maxamount.val('$' + rangeSlider.slider("values", 1));
+
+	/*------------------
+		Single Product
+	--------------------*/
+	$('.product__thumb .pt').on('click', function () {
+		var imgurl = $(this).data('imgbigurl');
+		var bigImg = $('.product__big__img').attr('src');
+		if (imgurl != bigImg) {
+			$('.product__big__img').attr({src: imgurl});
+		}
+	});
+
+	/*-------------------
+		Quantity change
+	--------------------- */
+	var proQty = $('.pro-qty');
+	proQty.prepend('<span class="dec qtybtn">-</span>');
+	proQty.append('<span class="inc qtybtn">+</span>');
+	proQty.on('click', '.qtybtn', function () {
+		var $button = $(this);
+		var oldValue = $button.parent().find('input').val();
+		if ($button.hasClass('inc')) {
+			var newVal = parseFloat(oldValue) + 1;
+		} else {
+			// Don't allow decrementing below zero
+			if (oldValue > 0) {
+				var newVal = parseFloat(oldValue) - 1;
+			} else {
+				newVal = 0;
+			}
+		}
+		$button.parent().find('input').val(newVal);
+	});
+
+	/*-------------------
+		Radio Btn
+	--------------------- */
+	$(".size__btn label").on('click', function () {
+		$(".size__btn label").removeClass('active');
+		$(this).addClass('active');
+	});
+
+})(jQuery);

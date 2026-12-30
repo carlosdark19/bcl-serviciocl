@@ -1,0 +1,243 @@
+(function ($) {
+    $.fn.serializeObject = function () {
+
+        var self = this,
+            json = {},
+            push_counters = {},
+            patterns = {
+                "validate": /^[a-zA-Z][a-zA-Z0-9_]*(?:\[(?:\d*|[a-zA-Z0-9_-]+)\])*$/,
+                "key": /[a-zA-Z0-9_-]+|(?=\[\])/g,
+                "push": /^$/,
+                "fixed": /^\d+$/,
+                "named": /^[a-zA-Z0-9_-]+$/
+            };
+
+
+        this.build = function (base, key, value) {
+            base[key] = value;
+            return base;
+        };
+
+        this.push_counter = function (key) {
+            if (push_counters[key] === undefined) {
+                push_counters[key] = 0;
+            }
+            return push_counters[key]++;
+        };
+
+        $.each($(this).serializeArray(), function () {
+
+            // skip invalid keys
+            if (!patterns.validate.test(this.name)) {
+                return;
+            }
+
+            var k,
+                keys = this.name.match(patterns.key),
+                merge = this.value,
+                reverse_key = this.name;
+
+            if (jQuery('[name="' + this.name + '"]').hasClass('system_validador_numformato')) {
+                merge = accounting.unformat(this.value);
+            }
+
+            if (jQuery('[name="' + this.name + '"]').hasClass('system_validador_numerico_decimal')) {
+                merge = accounting.unformat(this.value);
+            }
+
+            while ((k = keys.pop()) !== undefined) {
+
+                reverse_key = reverse_key.replace(new RegExp("\\[" + k + "\\]$"), '');
+
+                if (k.match(patterns.push)) {
+                    merge = self.build([], self.push_counter(reverse_key), merge);
+                } else if (k.match(patterns.fixed)) {
+                    merge = self.build([], k, merge);
+                } else if (k.match(patterns.named)) {
+                    merge = self.build({}, k, merge);
+                }
+            }
+
+            json = $.extend(true, json, merge);
+        });
+
+        return json;
+    };
+})(jQuery);
+
+/*construye url query a partir de una clase html*/
+var Http_Query = function (Clase) {
+    var params = "&";
+    jQuery('.' + Clase).each(function () {
+        if (jQuery(this).attr('name') != undefined) {
+            if (jQuery(this).attr('type') === "checkbox") {
+                params = params + jQuery(this).attr('name') + "=" + jQuery(this).prop("checked") + "&";
+            } else {
+                params = params + jQuery(this).attr('name') + "=" + jQuery(this).val() + "&";
+            }
+        }
+    });
+    return params;
+};
+
+async function notificarUsuario(Mensaje = "", icono = "info", urlRedireccion = "") {
+    if (Array.isArray(Mensaje)) {
+        var TempMensaje = "";
+        for (i = 0; i < Mensaje.length; i++) {
+            TempMensaje = "- " + Mensaje[i] + "<br>" + TempMensaje;
+        }
+        Mensaje = TempMensaje;
+    }
+
+    if (Mensaje.length > 20) {
+        return await Swal.fire("", Mensaje, icono).then(function () {
+            if (urlRedireccion === "reload") {
+                window.location.reload();
+            } else if (urlRedireccion !== "") {
+                location.href = UrlGlobal + urlRedireccion;
+            }
+        });
+    } else {
+        return await Swal.fire(Mensaje, "", icono).then(function () {
+            if (urlRedireccion === "reload") {
+                window.location.reload();
+            } else if (urlRedireccion !== "") {
+                location.href = UrlGlobal + urlRedireccion;
+            }
+        });
+    }
+}
+
+function getDataForm(obj) {
+    return jQuery("#" + obj).serializeArray();
+}
+
+function getDataJson(obj) {
+    return jQuery("#" + obj).serializeObject();
+}
+
+function mostrarLoader(div_loader) {
+    jQuery("#" + div_loader).html("<center><img src='" + URL_GLOBAL + "/common-img/loader.gif' /></center>");
+}
+
+function ocultarLoader(div_loader) {
+    jQuery("#" + div_loader).html("");
+}
+
+/*construye url query a partir de una clase html*/
+var Http_Query_Filtro = function (Clase) {
+    var ListaRevisadosCheck = [];
+    var TempRecepcionValores = [];
+    var params = "&";
+
+    jQuery("." + Clase).each(function () {
+        TempRecepcionValores = [];
+
+        if (jQuery(this).is(":checkbox")) {
+            if (ListaRevisadosCheck.indexOf(jQuery(this).attr("name")) < 0) {
+                jQuery("input[name='" + jQuery(this).attr("name") + "']:checked").each(function () {
+                    TempRecepcionValores.push(jQuery(this).val());
+                });
+
+                if (TempRecepcionValores.length > 0) {
+                    params += jQuery(this).attr("name") + "=" +
+                        encodeURIComponent(TempRecepcionValores.join(";")) + "&";
+                }
+
+                ListaRevisadosCheck.push(jQuery(this).attr("name"));
+            }
+
+        } else if (jQuery(this).attr("name") !== undefined) {
+
+            if (jQuery(this).val() !== "") {
+                params += jQuery(this).attr("name") + "=" +
+                    encodeURIComponent(jQuery(this).val()) + "&";
+            }
+
+        }
+    });
+
+    var Ordenamiento = jQuery("input[name='ordenamiento']:checked").val();
+
+    if (Ordenamiento && Ordenamiento !== "") {
+        params += "ordenar=" + encodeURIComponent(Ordenamiento) + "&";
+    }
+
+    return btoa(params);
+};
+
+const AxiosSimpleApi = async (url, parametros = {}, metodo = "GET", cuerpo = {}, MostrarLoader = false, CallBack = undefined) => {
+    const metodoFormato = metodo.toLocaleLowerCase();
+    try {
+        MostrarLoader ? Mostrarloader() : null;
+        const options = {
+            url: axios.defaults.baseURL + url,
+            headers: axios.defaults.headers,
+            method: metodoFormato,
+            params: parametros,
+            data: cuerpo,
+        };
+        const respuesta = await axios(options);
+        MostrarLoader ? ocultarLoader() : null;
+        CallBack !== undefined ? CallBack(respuesta.data) : null;
+        return respuesta.data;
+    } catch (error) {
+        MostrarLoader ? ocultarLoader() : null;
+        notificarUsuario('Falla en el servidor, intente nuevamente');
+        return false;
+    }
+}
+
+function medidaSeparar(medida) {
+    let medidaSeparada = [];
+    let resultado = {
+        ancho: "",
+        perfil: "",
+        tipo: "",
+        rin: ""
+    };
+
+    // Intenta hacer match con el patrón más específico primero
+    let match = medida.match(/(^[LT|P]+)([0-9.-]+)[\/|X|x|R|r|ZRF]([0-9.-]+)([A-Za-z\/-]+)([0-9.-]+)/);
+
+    if (!match) {
+        // Si no funciona, intenta con el segundo patrón
+        match = medida.match(/([0-9.-]+)[\/|X|x|R|r]([0-9.-]+)([A-Za-z\/-]+)([0-9.-]+)/);
+    }
+
+    if (!match) {
+        // Y finalmente, el patrón más simple
+        match = medida.match(/([0-9.-]+)[\/|X|x|R|r]([0-9.-]+)/);
+    }
+
+    if (match) {
+        // El primer elemento del array 'match' es la coincidencia completa, por lo que lo ignoramos
+        medidaSeparada = match.slice(1);
+
+        if (medidaSeparada.length === 5 && !isNaN(medidaSeparada[1])) {
+            resultado.ancho = medidaSeparada[0] + medidaSeparada[1];
+            resultado.perfil = medidaSeparada[2];
+            resultado.tipo = medidaSeparada[3];
+            resultado.rin = medidaSeparada[4];
+        } else if (medidaSeparada.length === 4 && !isNaN(medidaSeparada[1])) {
+            resultado.ancho = medidaSeparada[0];
+            resultado.perfil = medidaSeparada[1];
+            resultado.tipo = medidaSeparada[2];
+            resultado.rin = medidaSeparada[3];
+        } else if (medidaSeparada.length === 3) {
+            resultado.ancho = medidaSeparada[0];
+            resultado.tipo = medidaSeparada[1]; // Este es el separador (ej. 'R')
+            resultado.rin = medidaSeparada[2];
+        }
+    }
+
+    return resultado;
+}
+
+function mostrarloaderEspera() {
+    jQuery("#loader_proceso").fadeIn(100);
+}
+
+function ocultarloaderEspera() {
+    jQuery("#loader_proceso").fadeOut(100);
+}
